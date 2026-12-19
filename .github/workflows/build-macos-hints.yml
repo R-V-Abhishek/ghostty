@@ -35,8 +35,9 @@ jobs:
           tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP"
           echo "$RUNNER_TEMP/${archive}" >> "$GITHUB_PATH"
 
+      # A tag that is not vX.Y.Z makes build.zig panic, so set the version.
       - name: Build
-        run: zig build -Doptimize=ReleaseFast
+        run: zig build -Doptimize=ReleaseFast -Dversion-string="1.4.0-hints+${GITHUB_SHA::9}"
 
       - name: Package
         run: |
