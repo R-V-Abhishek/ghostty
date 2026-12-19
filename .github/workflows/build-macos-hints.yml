@@ -1,0 +1,62 @@
+# Personal hints fork: build an ad-hoc-signed Ghostty.app on a GitHub-hosted
+# runner (upstream workflows use Namespace runners and are disabled here).
+# Run manually, or push a tag such as hints-v1.4.0-1 to publish a release.
+name: Build macOS (hints)
+
+on:
+  workflow_dispatch: {}
+  push:
+    tags: ["hints-*"]
+
+permissions:
+  contents: write
+
+env:
+  ZIG_VERSION: 0.17.1
+  ZIG_SHA256: 75f1bc7a1e9852f17ec9a0c1895f767c4ec56d46bc8a834920eece1d0359dd8d
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Xcode and Metal toolchain
+        run: |
+          xcodebuild -version
+          xcrun -sdk macosx -f metal >/dev/null 2>&1 || xcodebuild -downloadComponent MetalToolchain
+
+      - name: Install Zig ${{ env.ZIG_VERSION }}
+        run: |
+          archive="zig-aarch64-macos-${ZIG_VERSION}"
+          curl -fsSLo "$RUNNER_TEMP/zig.tar.xz" "https://ziglang.org/download/${ZIG_VERSION}/${archive}.tar.xz"
+          echo "${ZIG_SHA256}  $RUNNER_TEMP/zig.tar.xz" | shasum -a 256 -c -
+          tar -xJf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/${archive}" >> "$GITHUB_PATH"
+
+      - name: Build
+        run: zig build -Doptimize=ReleaseFast
+
+      - name: Package
+        run: |
+          app=macos/build/ReleaseLocal/Ghostty.app
+          "$app/Contents/MacOS/ghostty" +version
+          ditto -c -k --keepParent "$app" Ghostty-hints.zip
+          shasum -a 256 Ghostty-hints.zip | tee Ghostty-hints.zip.sha256
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ghostty-hints-${{ github.sha }}
+          path: |
+            Ghostty-hints.zip
+            Ghostty-hints.zip.sha256
+
+      - name: Release (tags only)
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" Ghostty-hints.zip Ghostty-hints.zip.sha256 \
+            --title "$GITHUB_REF_NAME" \
+            --notes "Ghostty ${GITHUB_REF_NAME#hints-} with Cmd+P quick_select hints. Ad-hoc signed, not notarized: after unzipping, run xattr -dr com.apple.quarantine Ghostty.app."
