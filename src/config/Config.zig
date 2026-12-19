@@ -1496,6 +1496,14 @@ link: RepeatableLink = .{},
 /// hints are used, giving up to N*N combinations.
 @"quick-select-alphabet": []const u8 = "asdfghjklqwertyuiopzxcvbnm",
 
+/// Named regex patterns for the `quick_select:<name>` keybind action, in the
+/// form `name=regex`. Repeat to add more. `quick_select:all` uses every
+/// pattern, earlier ones winning where matches overlap. Selecting a hint
+/// copies the matched text to the clipboard. An empty value clears the list.
+///
+/// Example: `quick-select-pattern = hash=\b[0-9a-f]{7,40}\b`
+@"quick-select-pattern": RepeatableStringMap = .{},
+
 /// Whether to start the window in a maximized state. This setting applies
 /// to new windows and does not apply to tabs, splits, etc. However, this setting
 /// will apply to all new windows, not just the first one.

@@ -360,6 +360,7 @@ const DerivedConfig = struct {
     link_osc8: bool,
     link_previews: configpkg.LinkPreviews,
     quick_select_alphabet: []const u8,
+    quick_select_patterns: []QuickSelectPattern,
     scroll_to_bottom: configpkg.Config.ScrollToBottom,
     notify_on_command_finish: configpkg.Config.NotifyOnCommandFinish,
     notify_on_command_finish_action: configpkg.Config.NotifyOnCommandFinishAction,
@@ -370,6 +371,11 @@ const DerivedConfig = struct {
         regex: oni.Regex,
         action: input.Link.Action,
         highlight: input.Link.Highlight,
+    };
+
+    const QuickSelectPattern = struct {
+        name: []const u8,
+        regex: oni.Regex,
     };
 
     pub fn init(alloc_gpa: Allocator, config: *const configpkg.Config) !DerivedConfig {
@@ -397,6 +403,33 @@ const DerivedConfig = struct {
             for (links) |*link| link.regex.deinit();
             alloc.free(links);
         }
+
+        // Compile quick select patterns. An invalid regex is logged and
+        // skipped so that a typo cannot prevent the surface from starting.
+        const qs_patterns = qs_patterns: {
+            var list: std.ArrayList(QuickSelectPattern) = .empty;
+            defer list.deinit(alloc);
+            var it = config.@"quick-select-pattern".map.iterator();
+            while (it.next()) |entry| {
+                var regex = oni.Regex.init(
+                    entry.value_ptr.*,
+                    .{},
+                    oni.Encoding.utf8,
+                    oni.Syntax.default,
+                    null,
+                ) catch |err| {
+                    log.warn("invalid quick-select-pattern name={s} err={}", .{ entry.key_ptr.*, err });
+                    continue;
+                };
+                errdefer regex.deinit();
+                try list.append(alloc, .{
+                    .name = try alloc.dupe(u8, entry.key_ptr.*),
+                    .regex = regex,
+                });
+            }
+            break :qs_patterns try list.toOwnedSlice(alloc);
+        };
+        errdefer for (qs_patterns) |*p| p.regex.deinit();
 
         return .{
             .original_font_size = config.@"font-size",
@@ -442,6 +475,7 @@ const DerivedConfig = struct {
             .link_osc8 = config.@"link-osc8",
             .link_previews = config.@"link-previews",
             .quick_select_alphabet = config.@"quick-select-alphabet",
+            .quick_select_patterns = qs_patterns,
             .scroll_to_bottom = config.@"scroll-to-bottom",
             .notify_on_command_finish = config.@"notify-on-command-finish",
             .notify_on_command_finish_action = config.@"notify-on-command-finish-action",
@@ -456,6 +490,7 @@ const DerivedConfig = struct {
 
     pub fn deinit(self: *DerivedConfig) void {
         for (self.links) |*link| link.regex.deinit();
+        for (self.quick_select_patterns) |*p| p.regex.deinit();
         self.arena.deinit();
     }
 
@@ -5260,7 +5295,7 @@ pub fn performBindingAction(self: *Surface, action: input.Binding.Action) !bool 
             }
         },
 
-        .quick_select => {
+        .quick_select => |name| {
             // If already in quick select mode, cancel it.
             if (self.quick_select != null) {
                 self.deinitQuickSelect();
@@ -5270,18 +5305,25 @@ pub fn performBindingAction(self: *Surface, action: input.Binding.Action) !bool 
             self.renderer_state.mutex.lockUncancelable(global.io());
             defer self.renderer_state.mutex.unlock(global.io());
 
-            // Build compiled links for quick select from our config links.
+            // Select the named pattern (or all of them); every hint copies.
+            const all = std.mem.eql(u8, name, "all");
             const qs_links = qs_links: {
                 var list: std.ArrayList(input.quick_select.CompiledLink) = .empty;
                 defer list.deinit(self.alloc);
-                for (self.config.links) |link| {
+                for (self.config.quick_select_patterns) |p| {
+                    if (!all and !std.mem.eql(u8, p.name, name)) continue;
                     try list.append(self.alloc, .{
-                        .regex = link.regex,
-                        .action = link.action,
+                        .regex = p.regex,
+                        .action = .copy_to_clipboard,
                     });
                 }
                 break :qs_links try list.toOwnedSlice(self.alloc);
             };
+            if (qs_links.len == 0) {
+                log.warn("no quick-select-pattern named {s}", .{name});
+                self.alloc.free(qs_links);
+                return false;
+            }
             defer self.alloc.free(qs_links);
 
             const matches = input.quick_select.findMatches(

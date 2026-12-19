@@ -962,10 +962,10 @@ pub const Action = union(enum) {
     /// this will report performable as false.
     deactivate_all_key_tables,
 
-    /// Enter quick select mode. Scans the viewport for matches against
-    /// configured link patterns and displays hint labels. Typing a hint
-    /// label performs the link's configured action.
-    quick_select,
+    /// Enter quick select mode. Scans the viewport for matches against the
+    /// named `quick-select-pattern` (or every pattern for `all`) and
+    /// displays hint labels. Typing a hint label copies the match.
+    quick_select: []const u8,
 
     /// Quit Ghostty.
     quit,
