@@ -12,6 +12,8 @@ permissions:
   contents: write
 
 env:
+  # Upstream release this branch is based on; bump when rebasing.
+  UPSTREAM_VERSION: 1.4.0
   ZIG_VERSION: 0.17.1
   ZIG_SHA256: 75f1bc7a1e9852f17ec9a0c1895f767c4ec56d46bc8a834920eece1d0359dd8d
 
@@ -37,7 +39,19 @@ jobs:
 
       # A tag that is not vX.Y.Z makes build.zig panic, so set the version.
       - name: Build
-        run: zig build -Doptimize=ReleaseFast -Dversion-string="1.4.0-hints+${GITHUB_SHA::9}"
+        run: zig build -Doptimize=ReleaseFast -Dversion-string="${UPSTREAM_VERSION}-hints+${GITHUB_SHA::9}"
+
+      # Local builds keep the Xcode project's 0.1 bundle version, which patch
+      # managers read as an outdated Ghostty. Editing Info.plist breaks the
+      # signature, so re-sign ad hoc.
+      - name: Set bundle version
+        run: |
+          app=macos/build/ReleaseLocal/Ghostty.app
+          plist="$app/Contents/Info.plist"
+          /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString ${UPSTREAM_VERSION}" "$plist"
+          codesign --force --sign - --preserve-metadata=entitlements,flags,runtime "$app"
+          codesign --verify --deep --strict "$app"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")" = "$UPSTREAM_VERSION"
 
       - name: Package
         run: |
