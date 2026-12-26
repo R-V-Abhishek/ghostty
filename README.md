@@ -1,3 +1,76 @@
+# Ghostty hints
+
+A fork of [Ghostty](https://github.com/ghostty-org/ghostty) 1.4.0 that lets you copy file paths, commit hashes, URLs and more from the terminal without touching the mouse.
+
+Press `Cmd+P`, then a key for the kind of text you want. Every match on screen gets a label. Type the label and the match is copied to your clipboard.
+
+| Keys | Labels |
+| --- | --- |
+| `Cmd+P` then `F` | File paths |
+| `Cmd+P` then `H` | Commit hashes |
+| `Cmd+P` then `U` | URLs |
+| `Cmd+P` then `N` | `file:line` references |
+| `Cmd+P` then `W` | Words |
+| `Cmd+P` then `L` | Whole lines |
+
+Press `Esc` to cancel. These keys come from the config below, so you can change them or add your own patterns.
+
+This is a personal fork, not an official Ghostty release. Please don't report problems with it to the Ghostty project.
+
+## Install (macOS 13 or newer, Apple silicon and Intel)
+
+1. Download `Ghostty-hints.zip` from the [latest release](https://github.com/R-V-Abhishek/ghostty/releases/latest) and unzip it.
+2. The app isn't notarized by Apple, so macOS blocks it at first. Clear the block from the folder you unzipped it in:
+
+   ```sh
+   xattr -dr com.apple.quarantine Ghostty.app
+   ```
+
+3. Move `Ghostty.app` to `/Applications`. It replaces the official Ghostty if you have it there, and uses the same config.
+4. Add the config below, then restart Ghostty.
+
+There are no prebuilt Linux downloads. To build from source, see [Developing Ghostty](HACKING.md).
+
+## Config
+
+Add this to your Ghostty config. The official Ghostty reports the `quick-select-pattern` and `quick_select` lines as errors, so remove them if you switch back.
+
+```ini
+# Stop Ghostty from updating itself to the official version
+auto-update = off
+
+quick-select-pattern = url=https?://[^\s<>"'`|)\]\x00]+(?<![.,;:])
+quick-select-pattern = linenum=[\w.~/@+-]*[/.][\w.@+-]*\w:\d+(?::\d+)?
+quick-select-pattern = path=(?<![\w:/.~$-])(?:~|\.{1,2})?/?[\w.@+-]+(?:/[\w.@+-]+)+/?(?<![.,;:])
+quick-select-pattern = hash=\b(?=[0-9a-f]*[a-f])(?=[0-9a-f]*[0-9])[0-9a-f]{7,64}\b
+quick-select-pattern = word=[^\s\x00]{3,}
+quick-select-pattern = line=[^\s\x00](?:[^\n\x00]*[^\s\x00])?
+
+keybind = cmd+p>u=quick_select:url
+keybind = cmd+p>f=quick_select:path
+keybind = cmd+p>h=quick_select:hash
+keybind = cmd+p>w=quick_select:word
+keybind = cmd+p>l=quick_select:line
+keybind = cmd+p>n=quick_select:linenum
+```
+
+- **Add a pattern:** write `quick-select-pattern = name=regex`, then bind a key to `quick_select:name`.
+- **Label everything at once:** bind a key to `quick_select:all`. Where matches overlap, the pattern listed first wins.
+- **Change the label letters:** set `quick-select-alphabet`.
+
+## Credits
+
+- **[Ghostty](https://ghostty.org)** is by Mitchell Hashimoto and its contributors.
+- **[Graziano Misuraca](https://github.com/Grazfather/ghostty/tree/quick_select)** built the quick select mode: finding matches, drawing the labels and handling the keys.
+- **[Josh Bode](https://github.com/joshbode)** added support for Ghostty's `link` config, which quick select was built on.
+- **[R V Abhishek](https://github.com/R-V-Abhishek)** added named patterns with a key for each kind, made every pick copy, and set up the macOS builds.
+
+The key layout is inspired by [kitty's hints](https://sw.kovidgoyal.net/kitty/kittens/hints/).
+
+Ghostty's own README follows.
+
+---
+
 <!-- LOGO -->
 <h1>
 <p align="center">
